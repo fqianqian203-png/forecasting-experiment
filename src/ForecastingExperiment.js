@@ -1,24 +1,8 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Clock, CheckCircle, AlertTriangle, ArrowRight, Brain, Activity, Send, Copy, TrendingUp, DollarSign, Zap } from 'lucide-react';
-import { initializeApp } from 'firebase/app';
-import { getFirestore, collection, addDoc, serverTimestamp } from 'firebase/firestore';
-import { getAuth, signInAnonymously } from 'firebase/auth';
-
-/**
- * ==============================================================================
- * 配置区域 (Configuration)
- * ==============================================================================
- */
-
-// 1. Firebase 配置 (请务必在此填入你的配置，否则无法收集数据)
-const firebaseConfig = {
-  apiKey: "", 
-  authDomain: "",
-  projectId: "",
-  storageBucket: "",
-  messagingSenderId: "",
-  appId: ""
-};
+import { collection, addDoc, serverTimestamp } from 'firebase/firestore';
+import { signInAnonymously } from 'firebase/auth';
+import { db, auth } from './lib/firebase';
 
 // 2. 场景定义
 const SCENARIOS = [
@@ -148,15 +132,15 @@ export default function ForecastingExperiment() {
     const code = `CR-${finalId.slice(-4)}-${Date.now().toString().slice(-4)}`.toUpperCase();
     setCompletionCode(code);
 
-    if (firebaseConfig.apiKey) {
-      try {
-        const app = initializeApp(firebaseConfig);
-        dbRef.current = getFirestore(app);
-        authRef.current = getAuth(app);
-        signInAnonymously(authRef.current).catch(console.error);
-      } catch (e) {
-        console.error("Firebase init error:", e);
-      }
+    // ✅ 关键修改2: 使用从 lib/firebase.js 导入的已初始化实例
+    try {
+      // 将导入的 db 和 auth 实例赋值给 ref，以便在其他函数中使用
+      dbRef.current = db;
+      authRef.current = auth;
+      // 进行匿名登录（可选，但推荐用于安全规则）
+      signInAnonymously(authRef.current).catch(console.error);
+    } catch (e) {
+      console.error("Firebase 初始化错误:", e);
     }
   }, []);
 
@@ -183,7 +167,6 @@ export default function ForecastingExperiment() {
       setStepStartTime(Date.now());
     }
   }, [step]);
-
 
   // --- Handlers ---
   const handleStart = () => {
@@ -238,15 +221,20 @@ export default function ForecastingExperiment() {
     const updatedData = [...allData, payload];
     setAllData(updatedData);
 
+    // ✅ 关键修改3: 直接使用 dbRef.current (即从 lib/firebase.js 导入的 db)
     if (dbRef.current) {
       try {
         await addDoc(collection(dbRef.current, "experiment_data"), {
           ...payload,
           timestamp: serverTimestamp()
         });
+        console.log("✅ 数据已成功提交到 Firebase");
       } catch (e) {
-        console.error("Save to cloud failed:", e);
+        console.error("❌ 保存到云端失败:", e);
+        alert("提交失败，请检查网络连接后重试。错误详情已打印到控制台。");
       }
+    } else {
+      console.error("❌ 数据库未初始化，无法提交数据");
     }
 
     setTimeout(() => {
