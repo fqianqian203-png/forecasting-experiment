@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { Clock, CheckCircle, AlertTriangle, ArrowRight, Brain, Activity, Send, Copy, TrendingUp, DollarSign, Zap } from 'lucide-react';
 //import { collection, addDoc, serverTimestamp } from 'firebase/firestore';
 //import { signInAnonymously } from 'firebase/auth';
@@ -111,7 +111,6 @@ export default function ForecastingExperiment() {
   // Metrics (Timing)
   const [stepStartTime, setStepStartTime] = useState(Date.now());
   const [kResponseTimes, setKResponseTimes] = useState([]);
-  const [pResponseTime, setPResponseTime] = useState(0);
 
   // Data Collection
   const [allData, setAllData] = useState([]);
@@ -158,7 +157,7 @@ export default function ForecastingExperiment() {
       }, 1000);
     }
     return () => clearInterval(timerRef.current);
-  }, [step, currentKQuestionIndex]);
+  }, [step, currentKQuestionIndex, handleAnswerKnowledge]);
 
   useEffect(() => {
     if (step === 'prediction') {
@@ -174,7 +173,7 @@ export default function ForecastingExperiment() {
     setKResponseTimes([]);
   };
 
-  const handleAnswerKnowledge = (optionIndex) => {
+  const handleAnswerKnowledge = useCallback((optionIndex) => {
     clearInterval(timerRef.current);
     const timeTaken = Date.now() - stepStartTime;
     setKResponseTimes(prev => [...prev, timeTaken]);
@@ -182,16 +181,14 @@ export default function ForecastingExperiment() {
     const scenario = SCENARIOS[currentScenarioIndex];
     const currentQ = scenario.knowledgeQuestions[currentKQuestionIndex];
     const isCorrect = optionIndex === currentQ.answer;
-
-    const newAnswers = [...kAnswers, isCorrect];
-    setKAnswers(newAnswers);
+    setKAnswers(prev => [...prev, isCorrect]);
 
     if (currentKQuestionIndex < 2) {
       setCurrentKQuestionIndex(prev => prev + 1);
     } else {
       setStep('prediction');
     }
-  };
+  }, [currentKQuestionIndex, currentScenarioIndex, stepStartTime]);
 
   const handleSubmitPrediction = async () => {
     setIsSubmitting(true);
