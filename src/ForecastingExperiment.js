@@ -141,30 +141,6 @@ export default function ForecastingExperiment() {
     }
   }, []);
 
-  // --- Timers ---
-  useEffect(() => {
-    if (step === 'knowledge') {
-      setStepStartTime(Date.now());
-      setTimeLeft(20);
-      timerRef.current = setInterval(() => {
-        setTimeLeft((prev) => {
-          if (prev <= 1) {
-            handleAnswerKnowledge(-1);
-            return 20;
-          }
-          return prev - 1;
-        });
-      }, 1000);
-    }
-    return () => clearInterval(timerRef.current);
-  }, [step, currentKQuestionIndex, handleAnswerKnowledge]);
-
-  useEffect(() => {
-    if (step === 'prediction') {
-      setStepStartTime(Date.now());
-    }
-  }, [step]);
-
   // --- Handlers ---
   const handleStart = () => {
     setStep('knowledge');
@@ -190,10 +166,33 @@ export default function ForecastingExperiment() {
     }
   }, [currentKQuestionIndex, currentScenarioIndex, stepStartTime]);
 
+  // --- Timers ---
+  useEffect(() => {
+    if (step === 'knowledge') {
+      setStepStartTime(Date.now());
+      setTimeLeft(20);
+      timerRef.current = setInterval(() => {
+        setTimeLeft((prev) => {
+          if (prev <= 1) {
+            handleAnswerKnowledge(-1);
+            return 20;
+          }
+          return prev - 1;
+        });
+      }, 1000);
+    }
+    return () => clearInterval(timerRef.current);
+  }, [step, currentKQuestionIndex, handleAnswerKnowledge]);
+
+  useEffect(() => {
+    if (step === 'prediction') {
+      setStepStartTime(Date.now());
+    }
+  }, [step]);
+
   const handleSubmitPrediction = async () => {
     setIsSubmitting(true);
     const predictTimeTaken = Date.now() - stepStartTime;
-    setPResponseTime(predictTimeTaken);
 
     const scenario = SCENARIOS[currentScenarioIndex];
     const kScore = kAnswers.filter(Boolean).length;
