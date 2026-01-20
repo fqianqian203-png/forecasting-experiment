@@ -1,9 +1,9 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Clock, CheckCircle, AlertTriangle, ArrowRight, Brain, Activity, Send, Copy, TrendingUp, DollarSign, Zap } from 'lucide-react';
-import { collection, addDoc, serverTimestamp } from 'firebase/firestore';
-import { signInAnonymously } from 'firebase/auth';
-import { db, auth } from './lib/firebase';
-
+//import { collection, addDoc, serverTimestamp } from 'firebase/firestore';
+//import { signInAnonymously } from 'firebase/auth';
+//import { db, auth } from './lib/firebase';
+import { db, loginAnonymously } from './lib/tcb';
 // 2. 场景定义
 const SCENARIOS = [
   {
@@ -98,29 +98,28 @@ export default function ForecastingExperiment() {
   const [currentScenarioIndex, setCurrentScenarioIndex] = useState(0);
   const [userId, setUserId] = useState('');
   const [completionCode, setCompletionCode] = useState('');
-  
+
   // Knowledge Check State
   const [currentKQuestionIndex, setCurrentKQuestionIndex] = useState(0);
-  const [kAnswers, setKAnswers] = useState([]); 
+  const [kAnswers, setKAnswers] = useState([]);
   const [timeLeft, setTimeLeft] = useState(20);
-  
+
   // Prediction State
-  const [predictionValue, setPredictionValue] = useState(''); 
+  const [predictionValue, setPredictionValue] = useState('');
   const [confidence, setConfidence] = useState(50);
-  
+
   // Metrics (Timing)
   const [stepStartTime, setStepStartTime] = useState(Date.now());
-  const [kResponseTimes, setKResponseTimes] = useState([]); 
-  const [pResponseTime, setPResponseTime] = useState(0);    
-  
+  const [kResponseTimes, setKResponseTimes] = useState([]);
+  const [pResponseTime, setPResponseTime] = useState(0);
+
   // Data Collection
   const [allData, setAllData] = useState([]);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  
+
   // Refs
   const timerRef = useRef(null);
   const dbRef = useRef(null);
-  const authRef = useRef(null);
 
   // --- Init ---
   useEffect(() => {
@@ -136,9 +135,8 @@ export default function ForecastingExperiment() {
     try {
       // 将导入的 db 和 auth 实例赋值给 ref，以便在其他函数中使用
       dbRef.current = db;
-      authRef.current = auth;
       // 进行匿名登录（可选，但推荐用于安全规则）
-      signInAnonymously(authRef.current).catch(console.error);
+      loginAnonymously().catch(console.error);
     } catch (e) {
       console.error("Firebase 初始化错误:", e);
     }
@@ -184,7 +182,7 @@ export default function ForecastingExperiment() {
     const scenario = SCENARIOS[currentScenarioIndex];
     const currentQ = scenario.knowledgeQuestions[currentKQuestionIndex];
     const isCorrect = optionIndex === currentQ.answer;
-    
+
     const newAnswers = [...kAnswers, isCorrect];
     setKAnswers(newAnswers);
 
@@ -221,17 +219,22 @@ export default function ForecastingExperiment() {
     const updatedData = [...allData, payload];
     setAllData(updatedData);
 
-    // ✅ 关键修改3: 直接使用 dbRef.current (即从 lib/firebase.js 导入的 db)
+    // ✅ 关键修改3: 使用 TCB 数据库实例直接写入
     if (dbRef.current) {
       try {
-        await addDoc(collection(dbRef.current, "experiment_data"), {
-          ...payload,
-          timestamp: serverTimestamp()
+        // 确保已进行匿名登录，避免 unauthenticated
+        await loginAnonymously();
+        await dbRef.current.collection("experiment_data").add({
+          ...payload
         });
-        console.log("✅ 数据已成功提交到 Firebase");
+        console.log("✅ 数据已成功提交到云端");
       } catch (e) {
-        console.error("❌ 保存到云端失败:", e);
-        alert("提交失败，请检查网络连接后重试。错误详情已打印到控制台。");
+        console.error("❌ 保存到云端失败:", e, {
+          code: e?.code,
+          message: e?.message,
+          errMsg: e?.errMsg,
+        });
+        alert("提交失败，请检查网络连接后重试。错误详情已打印到控制台（含 code/message）。");
       }
     } else {
       console.error("❌ 数据库未初始化，无法提交数据");
@@ -265,7 +268,7 @@ export default function ForecastingExperiment() {
   // --- UI Components ---
   const ProgressBar = () => (
     <div className="w-full h-1.5 bg-slate-100 rounded-full mb-8 overflow-hidden">
-      <div 
+      <div
         className="h-full bg-gradient-to-r from-indigo-500 to-purple-500 transition-all duration-700 ease-out shadow-[0_0_10px_rgba(99,102,241,0.5)]"
         style={{ width: `${((currentScenarioIndex) / SCENARIOS.length) * 100}%` }}
       ></div>
@@ -288,7 +291,7 @@ export default function ForecastingExperiment() {
               ID: {userId}
             </div>
           </div>
-          
+
           <div className="bg-amber-50 border border-amber-100 rounded-xl p-5 mb-8">
             <h3 className="flex items-center gap-2 text-amber-800 font-bold text-sm mb-2">
               <AlertTriangle className="w-4 h-4" /> 实验说明
@@ -309,7 +312,7 @@ export default function ForecastingExperiment() {
             </ul>
           </div>
 
-          <button 
+          <button
             onClick={handleStart}
             className="group w-full bg-slate-900 hover:bg-indigo-600 text-white font-bold py-4 px-8 rounded-2xl transition-all duration-300 shadow-lg shadow-slate-200 hover:shadow-indigo-200 flex items-center justify-center gap-2 transform hover:-translate-y-0.5"
           >
@@ -328,7 +331,7 @@ export default function ForecastingExperiment() {
       <div className="min-h-screen bg-slate-50 flex items-center justify-center p-4 font-sans text-slate-800">
         <div className="max-w-lg w-full bg-white shadow-xl shadow-slate-200/40 rounded-3xl p-8 relative border border-white">
           <ProgressBar />
-          
+
           <div className="flex justify-between items-center mb-8">
             <div className="flex items-center gap-2">
               <span className="bg-indigo-50 text-indigo-700 px-3 py-1 rounded-lg text-xs font-bold uppercase tracking-wider border border-indigo-100">
@@ -339,7 +342,7 @@ export default function ForecastingExperiment() {
               </span>
             </div>
             <div className={`flex items-center gap-1.5 font-mono font-bold text-sm transition-colors duration-300 ${timeLeft < 5 ? 'text-red-500' : 'text-slate-400'}`}>
-              <Clock className={`w-4 h-4 ${timeLeft < 5 ? 'animate-pulse' : ''}`} /> 
+              <Clock className={`w-4 h-4 ${timeLeft < 5 ? 'animate-pulse' : ''}`} />
               00:{timeLeft < 10 ? `0${timeLeft}` : timeLeft}
             </div>
           </div>
@@ -391,7 +394,7 @@ export default function ForecastingExperiment() {
 
           <div className="mb-10">
             <label className="block text-sm font-bold text-slate-900 mb-4 flex items-center gap-2">
-              <TrendingUp className="w-4 h-4 text-indigo-600"/> 
+              <TrendingUp className="w-4 h-4 text-indigo-600" />
               任务：{scenario.questionPrompt}
             </label>
 
@@ -402,13 +405,13 @@ export default function ForecastingExperiment() {
                   <span>必然 (100%)</span>
                 </div>
                 <div className="relative mb-6">
-                  <input 
-                    type="range" min="0" max="100" 
-                    value={predictionValue === '' ? 50 : predictionValue} 
+                  <input
+                    type="range" min="0" max="100"
+                    value={predictionValue === '' ? 50 : predictionValue}
                     onChange={(e) => setPredictionValue(Number(e.target.value))}
                     className="w-full h-3 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-indigo-600 hover:accent-indigo-500 transition-all"
                   />
-                  <div 
+                  <div
                     className="absolute -top-10 -ml-4 bg-indigo-600 text-white text-xs font-bold px-2 py-1 rounded transform transition-all pointer-events-none after:content-[''] after:absolute after:top-full after:left-1/2 after:-ml-1 after:border-4 after:border-transparent after:border-t-indigo-600"
                     style={{ left: `${predictionValue === '' ? 50 : predictionValue}%` }}
                   >
@@ -419,29 +422,29 @@ export default function ForecastingExperiment() {
             )}
 
             {scenario.type === 'Value' && (
-               <div className="relative group">
-                 <input 
-                  type="number" 
+              <div className="relative group">
+                <input
+                  type="number"
                   placeholder="0.0"
                   value={predictionValue}
                   onChange={(e) => setPredictionValue(e.target.value)}
                   className="w-full p-5 text-3xl font-mono font-bold text-center bg-slate-50 border-2 border-slate-200 rounded-2xl focus:border-indigo-500 focus:bg-white focus:outline-none focus:ring-4 focus:ring-indigo-500/10 transition-all placeholder:text-slate-300 text-slate-800"
-                 />
-                 <span className="absolute right-6 top-1/2 -translate-y-1/2 text-slate-400 font-bold text-sm pointer-events-none group-focus-within:text-indigo-500 transition-colors">
-                   {scenario.targetUnit}
-                 </span>
-               </div>
+                />
+                <span className="absolute right-6 top-1/2 -translate-y-1/2 text-slate-400 font-bold text-sm pointer-events-none group-focus-within:text-indigo-500 transition-colors">
+                  {scenario.targetUnit}
+                </span>
+              </div>
             )}
 
             {scenario.type === 'Binary' && (
               <div className="flex gap-4">
-                <button 
+                <button
                   onClick={() => setPredictionValue(1)}
                   className={`flex-1 py-5 rounded-2xl border-2 font-bold transition-all duration-200 active:scale-95 ${predictionValue === 1 ? 'border-indigo-600 bg-indigo-50 text-indigo-700 shadow-inner' : 'border-slate-200 bg-white text-slate-500 hover:border-slate-300 hover:bg-slate-50'}`}
                 >
                   是 (Yes)
                 </button>
-                <button 
+                <button
                   onClick={() => setPredictionValue(0)}
                   className={`flex-1 py-5 rounded-2xl border-2 font-bold transition-all duration-200 active:scale-95 ${predictionValue === 0 ? 'border-indigo-600 bg-indigo-50 text-indigo-700 shadow-inner' : 'border-slate-200 bg-white text-slate-500 hover:border-slate-300 hover:bg-slate-50'}`}
                 >
@@ -460,9 +463,9 @@ export default function ForecastingExperiment() {
                 {confidence}%
               </span>
             </div>
-            <input 
-              type="range" min="0" max="100" 
-              value={confidence} 
+            <input
+              type="range" min="0" max="100"
+              value={confidence}
               onChange={(e) => setConfidence(Number(e.target.value))}
               className="w-full h-2 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-slate-600"
             />
@@ -472,7 +475,7 @@ export default function ForecastingExperiment() {
             </div>
           </div>
 
-          <button 
+          <button
             onClick={handleSubmitPrediction}
             disabled={predictionValue === '' || isSubmitting}
             className="w-full bg-slate-900 hover:bg-indigo-600 disabled:bg-slate-200 disabled:text-slate-400 disabled:cursor-not-allowed text-white font-bold py-4 rounded-2xl transition-all duration-300 shadow-lg shadow-slate-200 hover:shadow-indigo-200 flex items-center justify-center gap-2 active:transform active:scale-[0.98]"
@@ -493,7 +496,7 @@ export default function ForecastingExperiment() {
           </div>
           <h2 className="text-2xl font-bold text-slate-900 mb-2">预测已记录</h2>
           <p className="text-slate-500 mb-8">正在加载下一个场景...</p>
-          <button 
+          <button
             onClick={nextScenario}
             className="bg-indigo-600 text-white px-10 py-3 rounded-full font-bold shadow-lg shadow-indigo-200 hover:bg-indigo-700 hover:shadow-indigo-300 transition-all hover:-translate-y-0.5"
           >
@@ -521,13 +524,13 @@ export default function ForecastingExperiment() {
             </div>
           </div>
 
-          <button 
+          <button
             onClick={copyToClipboard}
             className="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-4 rounded-2xl transition-all shadow-xl shadow-indigo-200 hover:shadow-indigo-300 flex items-center justify-center gap-2 active:scale-[0.98]"
           >
             <Copy className="w-5 h-5" /> 复制验证码
           </button>
-          
+
           <div className="mt-6 text-xs text-slate-400 flex flex-col gap-1">
             <span>复制后请回到 Credamo 页面粘贴。</span>
             <span className="font-mono opacity-50">Session ID: {userId}</span>
